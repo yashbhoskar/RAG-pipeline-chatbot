@@ -1,7 +1,10 @@
 import uuid
 import json
 import asyncio
+import logging
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+
+log = logging.getLogger(__name__)
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -120,8 +123,8 @@ async def _background_eval(
         )
         eval_result = await run_evaluation(eval_input)
 
-        async with AsyncSessionLocal() as db:
-            log = EvaluationLog(
+        async with AsyncSessionLocal() as eval_db:
+            eval_db.add(EvaluationLog(
                 turn_id=turn_id,
                 faithfulness=eval_result.faithfulness,
                 answer_relevancy=eval_result.answer_relevancy,
@@ -129,11 +132,12 @@ async def _background_eval(
                 context_precision=eval_result.context_precision,
                 recall_at_k=eval_result.recall_at_k,
                 precision_at_k=eval_result.precision_at_k,
-            )
-            db.add(log)
-            await db.commit()
-    except Exception:
-        pass  # eval is best-effort; never block the main response
+            ))
+            await eval_db.commit()
+            log.info("[eval] persisted for turn %s faith=%.3f rel=%.3f",
+                     turn_id, eval_result.faithfulness or 0, eval_result.answer_relevancy or 0)
+    except Exception as e:
+        log.error("[eval] background evaluation failed for turn %s: %s", turn_id, e, exc_info=True)
 
 
 @router.post("")

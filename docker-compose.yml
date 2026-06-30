@@ -3,11 +3,13 @@ version: "3.9"
 services:
   api:
     build: .
+    runtime: nvidia
     ports:
       - "8000:8000"
     env_file: .env
     environment:
-      - CUDA_VISIBLE_DEVICES=2
+      - NVIDIA_VISIBLE_DEVICES=2   # expose host GPU 2 to this container
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
     depends_on:
       postgres:
         condition: service_healthy
@@ -15,13 +17,6 @@ services:
         condition: service_started
       minio:
         condition: service_started
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              device_ids: ["2"]
-              capabilities: [gpu]
     volumes:
       - .:/app
 
